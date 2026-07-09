@@ -1,0 +1,906 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5EFE1">
+<title>対人お守りマップ - 会う前10秒のカンペ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:      #F5EFE1;
+    --panel:      #FBF7EC;
+    --ink:        #433D33;
+    --ink-line:   #4A4438;
+    --ink-soft:   #8B8271;
+    --ink-faint:  #ABA28D;
+    --sage:       #7E947F;
+    --sage-tint:  #E6EDE2;
+    --gold:       #BE9A4E;
+    --escape-bg:  #F2EBE0;
+    --accent:     #7E947F;
+    --pixel: "DotGothic16","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+    --sans:  "Hiragino Kaku Gothic ProN","Yu Gothic","BIZ UDPGothic","Noto Sans JP",sans-serif;
+    --shadow: 3px 3px 0 rgba(74,68,56,.15);
+    --r: 5px;
+    --bw: 1px;
+    --t: 220ms;
+    --e: cubic-bezier(.33,1,.68,1);
+    /* 状態色(地雷・警戒は必ず⚠️アイコン併記で使う) */
+    --danger:      #B0563F;
+    --danger-soft: #F1DED4;
+  }
+  /* ⚡ピリピリモード: トーンを静かに警戒色へ */
+  body.mood-thunder{
+    --paper: #F1E4D9;
+    --panel: #F8EFE6;
+    --sage-tint: #EBE4D8;
+  }
+
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    background-color:var(--paper);
+    background-image:radial-gradient(rgba(74,68,56,.07) 1px, transparent 1px);
+    background-size:12px 12px;
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:14px; line-height:1.7;
+    min-height:100dvh;
+    transition:background-color .6s var(--e);
+  }
+  #app{max-width:470px; margin:0 auto; padding:14px 14px calc(96px + env(safe-area-inset-bottom));}
+
+  .panel{
+    background:var(--panel);
+    border:var(--bw) solid var(--ink-line);
+    border-radius:var(--r);
+    box-shadow:var(--shadow);
+    transition:background-color .6s var(--e);
+  }
+  .pbtn{
+    font-family:var(--pixel);
+    border:var(--bw) solid var(--ink-line);
+    background:var(--panel);
+    color:var(--ink);
+    border-radius:var(--r);
+    box-shadow:var(--shadow);
+    cursor:pointer;
+    padding:8px 13px;
+    font-size:13px;
+    transition:transform var(--t) var(--e), background-color var(--t) var(--e);
+  }
+  .pbtn:active{transform:translate(2px,2px); box-shadow:none;}
+  .pbtn.on{background:var(--sage-tint); font-weight:700;}
+  .pbtn.primary{background:var(--sage); color:#FDFBF4;}
+  .pbtn.primary.on, .pbtn.primary:active{background:var(--sage);}
+
+  /* ---------- header ---------- */
+  .hd{text-align:center; padding:6px 0 12px;}
+  .hd h1{
+    font-family:var(--pixel); font-size:19px; margin:0; letter-spacing:.06em;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .hd .hd-sub{font-size:10.5px; color:var(--ink-soft); letter-spacing:.14em; margin-top:2px;}
+
+  /* ---------- 1. 人物バー ---------- */
+  .person-bar{display:flex; gap:8px; align-items:stretch; margin-bottom:12px;}
+  .p-scroll{
+    display:flex; gap:8px; overflow-x:auto; flex:1;
+    padding:3px 3px 6px; scrollbar-width:none;
+  }
+  .p-scroll::-webkit-scrollbar{display:none;}
+  .p-scroll .pbtn{flex:none; display:flex; align-items:center; gap:6px; white-space:nowrap;}
+  .p-scroll .pbtn .p-mood{font-size:11px;}
+  #addPersonBtn{flex:none; align-self:flex-start; padding:8px 12px;}
+
+  /* ---------- 2. マップ ---------- */
+  .map-panel{padding:8px 6px 2px; margin-bottom:12px; position:relative; overflow:hidden;}
+  .map-cap{
+    font-family:var(--pixel); font-size:10.5px; color:var(--ink-soft);
+    text-align:center; letter-spacing:.1em; padding-bottom:2px;
+  }
+  #mapSvg{display:block; width:100%; height:auto;}
+  #mapSvg text{font-family:var(--pixel); fill:var(--ink); user-select:none;}
+  #mapSvg .node{cursor:pointer;}
+  #mapSvg .node circle.body{fill:var(--panel); stroke:var(--ink-line); stroke-width:1; transition:fill var(--t) var(--e);}
+  #mapSvg .node:active circle.body{fill:var(--sage-tint);}
+  #mapSvg .node-safe circle.body{fill:var(--sage-tint); animation:piko 1.6s steps(2,end) infinite;}
+  #mapSvg .node-jirai circle.body{fill:var(--danger-soft);}
+  body.mood-thunder #mapSvg .node-jirai circle.body{stroke:var(--danger); stroke-width:2;}
+  body.mood-thunder #mapSvg .node-jirai{animation:buruburu .5s steps(2,end) 3;}
+  #mapSvg .ln{stroke:var(--ink-soft); stroke-linecap:round; transition:stroke var(--t) var(--e);}
+  #mapSvg .ln-safe{stroke:var(--sage);}
+  #mapSvg .ln-jirai{stroke:var(--danger); stroke-dasharray:2 5;}
+  body.mood-thunder #mapSvg .ln-jirai{opacity:.85 !important;}
+  #mapSvg .c-node circle{fill:var(--sage-tint); stroke:var(--ink-line); stroke-width:1.5;}
+  body.mood-thunder #mapSvg .c-node circle{fill:var(--danger-soft);}
+  #mapSvg .cnt{fill:var(--ink-faint); font-size:8px;}
+  #mapSvg .lbl{font-size:9px;}
+  #mapSvg .badge{font-size:11px;}
+  @keyframes piko{
+    0%,100%{filter:drop-shadow(0 0 0 rgba(126,148,127,0));}
+    50%{filter:drop-shadow(0 0 7px rgba(126,148,127,.95));}
+  }
+  @keyframes buruburu{
+    0%,100%{transform:translate(0,0);}
+    25%{transform:translate(-1.5px,0);}
+    75%{transform:translate(1.5px,0);}
+  }
+
+  /* ---------- 3. カンペカルテ ---------- */
+  .karte{padding:13px 14px; margin-bottom:12px;}
+  .karte-title{
+    font-family:var(--pixel); font-size:12px; letter-spacing:.1em;
+    color:var(--ink-soft); margin-bottom:9px; display:flex; align-items:center; gap:6px;
+  }
+  .mood-seg{display:flex; gap:7px; margin-bottom:11px;}
+  .mood-seg .pbtn{flex:1; text-align:center; padding:7px 4px; font-size:12.5px;}
+  .mood-seg .pbtn.on{outline:2px solid var(--sage); outline-offset:-1px;}
+  body.mood-thunder .mood-seg .pbtn.on{outline-color:var(--danger); background:var(--danger-soft);}
+  .omamori-msg{
+    background:var(--sage-tint); border:var(--bw) solid var(--ink-line); border-radius:var(--r);
+    padding:9px 12px; font-size:13px; margin-bottom:10px; transition:background-color .5s var(--e);
+  }
+  body.mood-thunder .omamori-msg{background:var(--danger-soft);}
+  .karte-row{display:flex; gap:8px; font-size:12.5px; margin-top:7px; align-items:flex-start;}
+  .karte-row .k-ico{flex:none;}
+  .karte-row .k-label{flex:none; color:var(--ink-soft); font-size:11px; font-family:var(--pixel); padding-top:2px;}
+  .karte-row .k-body{flex:1; overflow-wrap:anywhere;}
+
+  /* ---------- 4. AI相談 ---------- */
+  .ai-card{
+    border:2px dashed var(--ink-line); border-radius:var(--r);
+    padding:11px 13px; margin-bottom:12px; background:rgba(251,247,236,.6);
+  }
+  .ai-open{
+    width:100%; text-align:center; font-family:var(--pixel); font-size:13px;
+    border:none; background:none; color:var(--ink); cursor:pointer; padding:3px;
+  }
+  .ai-body{display:none; margin-top:10px;}
+  .ai-body.show{display:block; animation:fuwa .25s var(--e);}
+  .ai-log{max-height:230px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:10px;}
+  .ai-msg{max-width:86%; padding:7px 11px; border-radius:var(--r); font-size:12.5px;
+    border:var(--bw) solid var(--ink-line); overflow-wrap:anywhere; white-space:pre-wrap;}
+  .ai-msg.me{align-self:flex-end; background:var(--sage-tint);}
+  .ai-msg.bot{align-self:flex-start; background:var(--panel); box-shadow:var(--shadow);}
+  .ai-input-row{display:flex; gap:7px;}
+  .ai-input-row input{
+    flex:1; border:var(--bw) solid var(--ink-line); border-radius:var(--r);
+    background:#fff; padding:8px 11px; font-size:13px; font-family:var(--sans);
+    color:var(--ink); outline:none;
+  }
+  .ai-input-row input:focus{border-color:var(--sage);}
+  @keyframes fuwa{from{opacity:0; transform:translateY(5px);} to{opacity:1;}}
+
+  /* ---------- 5. フッター ---------- */
+  .foot{
+    position:fixed; left:0; right:0; bottom:0; z-index:30;
+    padding:9px 14px calc(10px + env(safe-area-inset-bottom));
+    background:var(--paper);
+    border-top:var(--bw) solid var(--ink-line);
+    transition:background-color .6s var(--e);
+  }
+  .foot-inner{max-width:442px; margin:0 auto; display:flex; gap:8px;}
+  .foot .pbtn{font-size:11.5px; padding:9px 6px; text-align:center;}
+  .foot .f-kokoroe{flex:1.2;}
+  .foot .f-shiori{flex:1.4;}
+  .foot .f-backup{flex:none; width:46px;}
+
+  /* ---------- ステルス・チラ見ビュー ---------- */
+  #stealth{
+    position:fixed; inset:0; z-index:60; display:none;
+    background:rgba(245,239,225,.62);
+    backdrop-filter:blur(2.5px); -webkit-backdrop-filter:blur(2.5px);
+    align-items:center; justify-content:center; padding:18px;
+  }
+  #stealth.show{display:flex; animation:fuwa .18s var(--e);}
+  .st-card{
+    width:100%; max-width:420px; background:var(--panel);
+    border:2px solid var(--ink-line); border-radius:var(--r);
+    box-shadow:4px 4px 0 rgba(74,68,56,.22);
+    padding:15px 16px 13px;
+  }
+  .st-head{
+    display:flex; align-items:center; gap:8px; font-family:var(--pixel);
+    font-size:13.5px; margin-bottom:10px;
+  }
+  .st-head .st-count{font-size:10.5px; color:var(--ink-soft); flex:1;}
+  .st-head .st-x{border:none; background:none; font-size:16px; cursor:pointer; color:var(--ink-soft); padding:2px 6px;}
+  .st-say{
+    background:#FFFDF6; border:2px solid var(--ink-line); border-radius:var(--r);
+    padding:13px 14px; font-size:17.5px; font-weight:700; line-height:1.75;
+    margin-bottom:10px; overflow-wrap:anywhere;
+  }
+  .st-say .st-say-label{display:block; font-family:var(--pixel); font-weight:400; font-size:10px; color:var(--ink-soft); letter-spacing:.12em; margin-bottom:4px;}
+  .st-note{font-size:11.5px; color:var(--ink-soft); margin:-4px 2px 10px;}
+  .st-escape{
+    background:var(--escape-bg); border:2px solid var(--ink-line); border-radius:var(--r);
+    padding:11px 13px; font-size:15.5px; font-weight:700; line-height:1.7;
+    margin-bottom:11px; overflow-wrap:anywhere;
+  }
+  .st-escape .st-esc-label{display:block; font-family:var(--pixel); font-weight:400; font-size:10.5px; color:var(--gold); letter-spacing:.12em; margin-bottom:3px;}
+  .st-ops{display:flex; gap:7px;}
+  .st-ops .pbtn{flex:1; font-size:11px; padding:8px 4px; text-align:center;}
+  .st-ops .st-jirai-btn{color:var(--danger);}
+
+  /* ---------- モーダル共通 ---------- */
+  .modal{
+    position:fixed; inset:0; z-index:70; display:none;
+    background:rgba(67,61,51,.38);
+    align-items:center; justify-content:center; padding:20px;
+  }
+  .modal.show{display:flex; animation:fuwa .18s var(--e);}
+  .m-card{
+    width:100%; max-width:400px; background:var(--panel);
+    border:2px solid var(--ink-line); border-radius:var(--r);
+    box-shadow:4px 4px 0 rgba(74,68,56,.22);
+    padding:17px 17px 15px; max-height:86dvh; overflow-y:auto;
+  }
+  .m-title{font-family:var(--pixel); font-size:14.5px; margin:0 0 11px; display:flex; align-items:center; gap:7px;}
+  .m-ops{display:flex; gap:8px; margin-top:14px;}
+  .m-ops .pbtn{flex:1; text-align:center;}
+  .m-text{font-size:13px;}
+  input.m-input{
+    width:100%; border:var(--bw) solid var(--ink-line); border-radius:var(--r);
+    background:#fff; padding:9px 12px; font-size:14px; font-family:var(--sans);
+    color:var(--ink); outline:none; margin-bottom:10px;
+  }
+  input.m-input:focus{border-color:var(--sage);}
+  .pick-row{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:10px;}
+  .pick-row .pbtn{padding:6px 11px; font-size:13px;}
+  .m-label{font-family:var(--pixel); font-size:11px; color:var(--ink-soft); margin:4px 2px 6px; letter-spacing:.08em;}
+
+  /* おみくじ(栞)全画面 */
+  #shioriModal{
+    position:fixed; inset:0; z-index:80; display:none;
+    background-color:var(--paper);
+    background-image:radial-gradient(rgba(74,68,56,.07) 1px, transparent 1px);
+    background-size:12px 12px;
+    overflow-y:auto;
+  }
+  #shioriModal.show{display:block; animation:fuwa .2s var(--e);}
+  .sh-inner{max-width:470px; margin:0 auto; padding:26px 20px 30px; text-align:center;}
+  .sh-cap{font-family:var(--pixel); font-size:12px; color:var(--ink-soft); letter-spacing:.18em;}
+  .sh-topic{
+    font-family:var(--pixel); font-size:30px; font-weight:700; line-height:1.4;
+    margin:14px 0 4px; letter-spacing:.04em;
+    animation:pokon .35s var(--e);
+  }
+  .sh-topic-emoji{font-size:44px; display:block; margin-bottom:6px; animation:pokon .45s var(--e);}
+  .sh-sub{font-size:11.5px; color:var(--ink-soft); margin-bottom:18px;}
+  .sh-box{
+    background:var(--panel); border:2px solid var(--ink-line); border-radius:var(--r);
+    box-shadow:var(--shadow); padding:13px 15px; margin-bottom:12px; text-align:left;
+  }
+  .sh-box .sh-label{font-family:var(--pixel); font-size:10.5px; color:var(--gold); letter-spacing:.14em; margin-bottom:4px;}
+  .sh-box .sh-body{font-size:15px; font-weight:700; line-height:1.7;}
+  .sh-ops{display:flex; gap:9px; margin-top:18px;}
+  .sh-ops .pbtn{flex:1; text-align:center; padding:11px;}
+  @keyframes pokon{0%{transform:scale(.6); opacity:0;} 60%{transform:scale(1.08);} 100%{transform:scale(1); opacity:1;}}
+
+  /* 相槌パレット */
+  .aizuchi-row{display:flex; flex-wrap:wrap; gap:7px; margin-top:8px;}
+  .aizuchi-row .pbtn{font-size:12px; padding:6px 11px;}
+  .kokoroe-list{margin:0; padding-left:0; list-style:none; font-size:13px;}
+  .kokoroe-list li{margin-bottom:9px; padding-left:22px; position:relative;}
+  .kokoroe-list li::before{content:'▶'; position:absolute; left:2px; color:var(--sage); font-size:10px; top:4px;}
+
+  /* PRO誘導 */
+  .pro-lock{font-size:34px; text-align:center; margin:4px 0 8px;}
+  .pro-feature{display:flex; gap:8px; align-items:flex-start; font-size:13px; margin-bottom:8px;}
+  .pro-feature .pf-ico{flex:none; color:var(--gold);}
+
+  /* toast */
+  #toast{
+    position:fixed; z-index:99; left:50%; bottom:calc(86px + env(safe-area-inset-bottom));
+    transform:translateX(-50%) translateY(8px);
+    background:var(--ink); color:#FBF7EC; font-size:12.5px; font-family:var(--pixel);
+    border-radius:var(--r); padding:8px 16px; opacity:0; pointer-events:none;
+    transition:opacity .2s, transform .2s; max-width:86%; text-align:center;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hd">
+    <h1>🗺️ 対人お守りマップ</h1>
+    <div class="hd-sub">— 会う前10秒、こころの準備 —</div>
+  </header>
+
+  <!-- 1. 人物選択 -->
+  <section class="person-bar">
+    <div class="p-scroll" id="personScroll"></div>
+    <button class="pbtn" id="addPersonBtn" title="新しい人を追加">＋</button>
+  </section>
+
+  <!-- 2. 星座マインドマップ -->
+  <section class="panel map-panel">
+    <div class="map-cap" id="mapCap"></div>
+    <svg id="mapSvg" viewBox="0 0 440 452" role="img" aria-label="会話マインドマップ"></svg>
+  </section>
+
+  <!-- 3. カンペカルテ -->
+  <section class="panel karte" id="kartePanel"></section>
+
+  <!-- 4. AI相談 -->
+  <section class="ai-card">
+    <button class="ai-open" id="aiOpenBtn">🤖 どう返せばいいかAIに相談する ▾</button>
+    <div class="ai-body" id="aiBody">
+      <div class="ai-log" id="aiLog"></div>
+      <div class="ai-input-row">
+        <input type="text" id="aiInput" placeholder="例: 急に説教が始まってパニックです" maxlength="200">
+        <button class="pbtn primary" id="aiSendBtn">送信</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 5. 固定フッター -->
+<footer class="foot">
+  <div class="foot-inner">
+    <button class="pbtn f-kokoroe" id="kokoroeBtn">📖 会話の心得</button>
+    <button class="pbtn primary f-shiori" id="shioriBtn">🔖 お守りの栞を引く</button>
+    <button class="pbtn f-backup" id="backupBtn" title="バックアップ">🍀</button>
+  </div>
+</footer>
+
+<!-- ステルス・チラ見ビュー -->
+<div id="stealth"><div class="st-card" id="stCard"></div></div>
+
+<!-- 栞(おみくじ)全画面 -->
+<div id="shioriModal"><div class="sh-inner" id="shInner"></div></div>
+
+<!-- 汎用モーダル(心得/PRO/人物追加/バックアップ/確認) -->
+<div class="modal" id="modal"><div class="m-card" id="modalCard"></div></div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* =====================================================
+   対人お守りマップ Phase 1 Standalone MVP
+   - LocalStorage: omamori_taijin_map_v1
+   - 将来結合(Phase2/3)のため一意ID規則を厳守:
+     person_001 / topic_work_01 / log_(topic_work_01_001)...
+===================================================== */
+const LS_KEY = 'omamori_taijin_map_v1';
+const FREE_LIMIT = 10;
+const TEPPAN_MIN = 7; // これ以上の累積回数で「鉄板🟢」
+
+const TOPICS = [
+  {id:'topic_work_01',   label:'仕事',        emoji:'💼'},
+  {id:'topic_hobby_01',  label:'趣味',        emoji:'🎨'},
+  {id:'topic_food_01',   label:'食べ物',      emoji:'🍙'},
+  {id:'topic_travel_01', label:'旅行',        emoji:'🧳'},
+  {id:'topic_money_01',  label:'お金',        emoji:'💰'},
+  {id:'topic_school_01', label:'学生時代',    emoji:'🎒'},
+  {id:'topic_local_01',  label:'地元',        emoji:'🏘️'},
+  {id:'topic_sports_01', label:'スポーツ',    emoji:'⚽'},
+  {id:'topic_media_01',  label:'映画・ゲーム', emoji:'🎮'}
+];
+const CATEGORIES = [
+  {id:'work',  label:'職場'},
+  {id:'love',  label:'恋愛・パートナー'},
+  {id:'mama',  label:'ママ友・地域'},
+  {id:'other', label:'その他'}
+];
+const PERSON_ICONS = ['🌺','👔','🧺','🐱','🌙','🍵','📚','🎧','🌷','⭐'];
+
+/* 切り出しセリフ(話題ごと) */
+const OPENERS = {
+  topic_work_01:   ['最近お仕事のほう、忙しさどうですか?','今週もおつかれさまです。山場は越えました?'],
+  topic_hobby_01:  ['そういえば最近、なにかハマってるものあります?','休みの日って何してることが多いですか?'],
+  topic_food_01:   ['最近おいしいもの食べました?','このへんで良いお店、開拓しました?'],
+  topic_travel_01: ['次どこか行きたいところあります?','連休ってどこか出かけました?'],
+  topic_money_01:  ['ポイ活とか、なにかお得情報あります?','最近の物価、すごいですよね…'],
+  topic_school_01: ['学生時代って部活なにやってました?','学生の頃って何が流行ってました?'],
+  topic_local_01:  ['地元のほう、最近帰りました?','地元の名物ってなんですか?'],
+  topic_sports_01: ['最近なにか体動かしてます?','スポーツって観る派ですか?やる派ですか?'],
+  topic_media_01:  ['最近観てよかった映画とかあります?','いま何かゲームやってます?']
+};
+/* 脱出ルート(カテゴリ別に個別化) */
+const ESCAPES = {
+  work:  'すみません、次の予定の時間が迫っていて…。続きはまたぜひ聞かせてください!',
+  love:  'そうだ、予約の時間あるんだった。続きは歩きながら聞かせて!',
+  mama:  'あっ、お迎えの時間なので…!また今度ゆっくり聞かせてください!',
+  other: 'すみません、ちょっと電話を1本かけないといけなくて…。またあとで!'
+};
+/* 栞(おみくじ)の素材 */
+const OMAMORI_WORDS = [
+  '会話は5割できたら大成功。','沈黙は失敗ではなく、余白。','相手の機嫌は、あなたの責任ではない。',
+  '逃げるが勝ち、は本当に勝ち。','うなずくだけで、あなたは十分やさしい。','今日のあなたの声は、誰かの安心になっている。',
+  '苦手な人にも、家では別の顔がある。','話題が尽きたら、飲み物を一口。','がんばりすぎた日は、帰り道にごほうびを。',
+  '「そうなんですね」は魔法のことば。','緊張するのは、真剣に向き合っている証拠。','昨日より1ミリ楽に話せたら、それは進歩。'
+];
+const LUCKY_ITEMS = [
+  '温かいココア','角の丸いノート','セージ色のペン','いつものハンカチ','のど飴(はちみつ味)',
+  '小さいチョコ1粒','あったかい靴下','お気に入りのマグカップ','深呼吸3回','窓際の観葉植物',
+  '肌ざわりのいいマフラー','ポケットの中の飴','帰り道のコンビニスイーツ','ぬるめのお風呂'
+];
+/* 相槌パレット */
+const AIZUCHI = ['さすがですね','知らなかったです!','すてきですね','センスいいですね','そうなんですね〜','わかります…!','それで、どうなったんですか?'];
+
+/* ---------- util ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad3 = n => String(n).padStart(3, '0');
+const topicById = id => TOPICS.find(t => t.id === id);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+/* ---------- state ---------- */
+function seedState(){
+  const now = Date.now();
+  return {
+    schema: 'taijin_omamori_map',
+    version: 1,
+    plan: 'free',
+    personSeq: 3,
+    activePersonId: 'person_001',
+    aiLog: [],
+    persons: [
+      { id:'person_001', name:'真輝', icon:'🌺', category:'love', mood:'sunny',
+        jirai:[], topics:{topic_travel_01:12, topic_food_01:8, topic_media_01:5},
+        latestQuote:'ハワイ旅行の座席指定の相談', nextAction:'ホテルの候補を見せる',
+        createdAt:now, updatedAt:now },
+      { id:'person_002', name:'山崎さん', icon:'👔', category:'work', mood:'thunder',
+        jirai:['topic_money_01'], topics:{topic_work_01:15, topic_local_01:6, topic_money_01:1},
+        latestQuote:'いつも通り話が長くて説教された', nextAction:'次は5分で切り上げる口実を作っておく',
+        createdAt:now, updatedAt:now },
+      { id:'person_003', name:'三浦さん', icon:'🧺', category:'mama', mood:'cloudy',
+        jirai:[], topics:{topic_food_01:7, topic_hobby_01:4},
+        latestQuote:'近所のスーパーの混雑時間の情報交換', nextAction:'おすすめの冷凍食品の情報を伝える',
+        createdAt:now, updatedAt:now }
+    ]
+  };
+}
+function loadState(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){
+      const s = JSON.parse(raw);
+      if(s && s.schema === 'taijin_omamori_map' && Array.isArray(s.persons)) return s;
+    }
+  }catch(e){ console.warn('load failed', e); }
+  const s = seedState();
+  localStorage.setItem(LS_KEY, JSON.stringify(s));
+  return s;
+}
+let state = loadState();
+const save = () => localStorage.setItem(LS_KEY, JSON.stringify(state));
+const activePerson = () => state.persons.find(p => p.id === state.activePersonId) || state.persons[0];
+window._omap = { get state(){ return state; }, save, render: () => render() }; // 検証用フック
+
+/* ---------- domain ---------- */
+const countOf = (p, tid) => (p.topics && p.topics[tid]) || 0;
+const isJirai = (p, tid) => (p.jirai || []).includes(tid);
+const isTeppan = (p, tid) => !isJirai(p, tid) && countOf(p, tid) >= TEPPAN_MIN;
+function topSafeTopic(p){
+  const safe = TOPICS.filter(t => !isJirai(p, t.id))
+    .sort((a,b) => countOf(p, b.id) - countOf(p, a.id));
+  return safe[0] || TOPICS[2];
+}
+function jiraiLabels(p){
+  return (p.jirai || []).map(id => topicById(id)?.label).filter(Boolean);
+}
+const MOODS = [
+  {id:'sunny',   emoji:'☀️', label:'元気'},
+  {id:'cloudy',  emoji:'☁️', label:'お疲れ'},
+  {id:'thunder', emoji:'⚡️', label:'ピリピリ'}
+];
+function omamoriMessage(p){
+  const top = topSafeTopic(p).label;
+  const jl = jiraiLabels(p);
+  if(p.mood === 'thunder'){
+    return jl.length
+      ? `⚠️ 地雷話題(${jl.join('・')}など)へのルートを封鎖しました。今日は鉄板の『${top}』を振りつつ、相槌パレットで聞き役に徹しましょう。`
+      : `⚠️ 今日は攻めない日。鉄板の『${top}』だけ携えて、相槌中心で静かに乗り切りましょう。`;
+  }
+  if(p.mood === 'cloudy'){
+    return `☁️ お疲れモードです。無理せず短めに。『${top}』を軽くひとつ振って、あとは聞き役でじゅうぶんです。`;
+  }
+  return `☀️ 今日は安心デー。鉄板の『${top}』から入って、あとは流れにまかせてOKです。`;
+}
+
+/* ---------- render: 全体 ---------- */
+function render(){
+  const p = activePerson();
+  state.activePersonId = p.id;
+  document.body.className = p.mood === 'thunder' ? 'mood-thunder' : '';
+  renderPersons();
+  renderMap();
+  renderKarte();
+  renderAiLog();
+}
+
+/* ---------- render: 人物バー ---------- */
+function renderPersons(){
+  const sc = $('#personScroll');
+  sc.innerHTML = state.persons.map(p => {
+    const m = MOODS.find(x => x.id === p.mood) || MOODS[0];
+    return `<button class="pbtn ${p.id === state.activePersonId ? 'on' : ''}" data-pid="${p.id}">
+      ${esc(p.icon)} ${esc(p.name)} <span class="p-mood">${m.emoji}</span>
+    </button>`;
+  }).join('');
+}
+
+/* ---------- render: マップ(SVG) ---------- */
+function renderMap(){
+  const p = activePerson();
+  const cx = 220, cy = 226, R = 152;
+  let lines = '', nodes = '';
+  TOPICS.forEach((t, i) => {
+    const ang = (i * 40 - 90) * Math.PI / 180;
+    const x = cx + R * Math.cos(ang);
+    const y = cy + R * Math.sin(ang);
+    const c = countOf(p, t.id);
+    const jirai = isJirai(p, t.id);
+    const teppan = isTeppan(p, t.id);
+    /* 量→太さ+不透明度(単一チャネル)。0回は点線でうっすら */
+    let w, op, cls = 'ln';
+    if(jirai){ w = 1.2; op = 0.4; cls += ' ln-jirai'; }
+    else if(c === 0){ w = 0.8; op = 0.28; }
+    else { w = 1.4 + Math.min(c, 15) / 15 * 5.2; op = 0.42 + Math.min(c, 15) / 15 * 0.5; }
+    if(teppan) cls += ' ln-safe';
+    const dash = (!jirai && c === 0) ? 'stroke-dasharray="3 5"' : '';
+    lines += `<line class="${cls}" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"
+      stroke-width="${w.toFixed(1)}" opacity="${op.toFixed(2)}" ${dash}/>`;
+
+    const nodeCls = 'node' + (teppan ? ' node-safe' : '') + (jirai ? ' node-jirai' : '');
+    const badge = teppan ? `<text class="badge" x="20" y="-18" text-anchor="middle">🟢</text>`
+               : jirai  ? `<text class="badge" x="20" y="-18" text-anchor="middle">⚠️</text>` : '';
+    nodes += `<g class="${nodeCls}" data-tid="${t.id}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+      <circle class="body" r="30"/>
+      <text y="-5" text-anchor="middle" font-size="15">${t.emoji}</text>
+      <text class="lbl" y="11" text-anchor="middle">${esc(t.label)}</text>
+      <text class="cnt" y="23" text-anchor="middle">${jirai ? '⚠️NG' : c > 0 ? '×' + c : '—'}</text>
+      ${badge}
+    </g>`;
+  });
+  const center = `<g class="c-node" data-center="1">
+    <circle cx="${cx}" cy="${cy}" r="46"/>
+    <text x="${cx}" y="${cy - 8}" text-anchor="middle" font-size="21">${esc(p.icon)}</text>
+    <text x="${cx}" y="${cy + 14}" text-anchor="middle" font-size="11.5" font-weight="700">${esc(p.name)}</text>
+  </g>`;
+  $('#mapSvg').innerHTML = lines + center + nodes;
+  const catLabel = CATEGORIES.find(c => c.id === p.category)?.label || '';
+  $('#mapCap').textContent = `— ${p.name} さんとの会話星座(${catLabel}) —`;
+}
+
+/* ---------- render: カンペカルテ ---------- */
+function renderKarte(){
+  const p = activePerson();
+  $('#kartePanel').innerHTML = `
+    <div class="karte-title">🔋 会う直前10秒! お守りカンペ</div>
+    <div class="mood-seg">
+      ${MOODS.map(m => `<button class="pbtn ${p.mood === m.id ? 'on' : ''}" data-mood="${m.id}">${m.emoji} ${m.label}</button>`).join('')}
+    </div>
+    <div class="omamori-msg">${esc(omamoriMessage(p))}</div>
+    <div class="karte-row"><span class="k-ico">💬</span><span class="k-label">前回の話:</span><span class="k-body">${esc(p.latestQuote || '—')}</span></div>
+    <div class="karte-row"><span class="k-ico">📌</span><span class="k-label">次はこれ:</span><span class="k-body">${esc(p.nextAction || '—')}</span></div>`;
+}
+
+/* ---------- ステルス・チラ見ビュー ---------- */
+function openStealth(tid){
+  const p = activePerson();
+  const t = topicById(tid);
+  const c = countOf(p, tid);
+  const jirai = isJirai(p, tid);
+  const teppan = isTeppan(p, tid);
+  const escLine = ESCAPES[p.category] || ESCAPES.other;
+  let sayHTML, noteHTML = '';
+  if(jirai){
+    const alt = topSafeTopic(p);
+    sayHTML = `⚠️ この話題は地雷指定です。ふれずに——<br>「そういえば全然関係ないんですけど、${esc(alt.label)}の話で…」と<b>${esc(alt.emoji)} ${esc(alt.label)}</b>へ逃がしましょう。`;
+    noteHTML = `<div class="st-note">気まずくなった実績のある話題です。今日は開けなくて大丈夫。</div>`;
+  } else {
+    sayHTML = esc(pick(OPENERS[tid] || ['最近どうですか?']));
+    if(teppan) noteHTML = `<div class="st-note">🟢 ${c}回話して滑っていない鉄板です。安心してどうぞ。</div>`;
+    else if(c === 0) noteHTML = `<div class="st-note">まだ未開拓の話題。軽くジャブだけでOK。反応が薄ければすぐ撤退。</div>`;
+    else noteHTML = `<div class="st-note">これまで${c}回話せている話題です。</div>`;
+  }
+  $('#stCard').innerHTML = `
+    <div class="st-head">${t.emoji} ${esc(t.label)}
+      <span class="st-count">${jirai ? '⚠️地雷' : teppan ? '🟢鉄板 ×' + c : c > 0 ? '×' + c : '未開拓'}</span>
+      <button class="st-x" data-staction="close">✕</button>
+    </div>
+    <div class="st-say"><span class="st-say-label">▼ 最初のひとこと</span>${sayHTML}</div>
+    ${noteHTML}
+    <div class="st-escape"><span class="st-esc-label">◀ 脱出ルート(${esc(CATEGORIES.find(x=>x.id===p.category)?.label || '')})</span>${esc(escLine)}</div>
+    <div class="st-ops">
+      <button class="pbtn" data-staction="talked" data-tid="${tid}">👍 話せた +1</button>
+      <button class="pbtn st-jirai-btn" data-staction="jirai" data-tid="${tid}">${jirai ? '⚠️ 地雷を解除' : '⚠️ 地雷にする'}</button>
+      <button class="pbtn" data-staction="close">とじる</button>
+    </div>`;
+  $('#stealth').classList.add('show');
+}
+$('#stealth').addEventListener('click', e => {
+  if(e.target === e.currentTarget){ $('#stealth').classList.remove('show'); return; }
+  const el = e.target.closest('[data-staction]');
+  if(!el) return;
+  const act = el.dataset.staction;
+  const p = activePerson();
+  if(act === 'close') $('#stealth').classList.remove('show');
+  else if(act === 'talked'){
+    const tid = el.dataset.tid;
+    p.topics[tid] = countOf(p, tid) + 1;
+    p.updatedAt = Date.now();
+    save(); render();
+    $('#stealth').classList.remove('show');
+    toast(`${topicById(tid).label} の星がすこし強くなりました ✨`);
+  }
+  else if(act === 'jirai'){
+    const tid = el.dataset.tid;
+    p.jirai = p.jirai || [];
+    const i = p.jirai.indexOf(tid);
+    if(i >= 0){ p.jirai.splice(i, 1); toast('地雷を解除しました'); }
+    else { p.jirai.push(tid); toast('⚠️ 地雷として封鎖しました'); }
+    p.updatedAt = Date.now();
+    save(); render();
+    openStealth(tid);
+  }
+});
+
+/* ---------- クリック(メイン) ---------- */
+document.addEventListener('click', e => {
+  const pbtn = e.target.closest('[data-pid]');
+  if(pbtn){ state.activePersonId = pbtn.dataset.pid; save(); render(); return; }
+  const mbtn = e.target.closest('[data-mood]');
+  if(mbtn){
+    const p = activePerson();
+    p.mood = mbtn.dataset.mood;
+    p.updatedAt = Date.now();
+    save(); render();
+    return;
+  }
+  const node = e.target.closest('#mapSvg .node');
+  if(node){ openStealth(node.dataset.tid); return; }
+});
+
+/* ---------- 人物追加 & PROプラン ---------- */
+$('#addPersonBtn').addEventListener('click', () => {
+  if(state.persons.length >= FREE_LIMIT){ openProModal(); return; }
+  openAddPersonModal();
+});
+function openAddPersonModal(){
+  openModal(`
+    <div class="m-title">👤 新しい人を追加</div>
+    <input type="text" class="m-input" id="npName" placeholder="呼び名(例: 佐藤さん)" maxlength="20">
+    <div class="m-label">アイコン</div>
+    <div class="pick-row" id="npIcons">${PERSON_ICONS.map((ic,i) => `<button class="pbtn ${i===0?'on':''}" data-ic="${ic}">${ic}</button>`).join('')}</div>
+    <div class="m-label">カテゴリ(脱出セリフが変わります)</div>
+    <div class="pick-row" id="npCats">${CATEGORIES.map((c,i) => `<button class="pbtn ${i===0?'on':''}" data-cat="${c.id}">${esc(c.label)}</button>`).join('')}</div>
+    <div class="m-ops">
+      <button class="pbtn" data-maction="close">やめる</button>
+      <button class="pbtn primary" data-maction="np-save">追加する</button>
+    </div>`);
+  $('#npIcons').addEventListener('click', e => {
+    const b = e.target.closest('[data-ic]'); if(!b) return;
+    $('#npIcons').querySelectorAll('.pbtn').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('#npCats').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]'); if(!b) return;
+    $('#npCats').querySelectorAll('.pbtn').forEach(x => x.classList.toggle('on', x === b));
+  });
+  setTimeout(() => $('#npName').focus(), 100);
+}
+function createPerson(name, icon, category){
+  state.personSeq += 1;
+  const id = 'person_' + pad3(state.personSeq);
+  const now = Date.now();
+  state.persons.push({
+    id, name, icon, category, mood:'sunny', jirai:[], topics:{},
+    latestQuote:'', nextAction:'', createdAt:now, updatedAt:now
+  });
+  state.activePersonId = id;
+  save(); render();
+  return id;
+}
+function openProModal(){
+  openModal(`
+    <div class="m-title">🔑 プロプランのご案内</div>
+    <div class="pro-lock">🔒</div>
+    <p class="m-text" style="text-align:center; margin:0 0 12px;">無料プランは <b>${FREE_LIMIT}人</b> まで登録できます。<br>プロプランなら——</p>
+    <div class="pro-feature"><span class="pf-ico">◆</span><span><b>人数無制限</b> — 何人でも星座マップに</span></div>
+    <div class="pro-feature"><span class="pf-ico">◆</span><span><b>趣味タグ拡張</b> — 誕生日・ギフト履歴・オリジナルタグ</span></div>
+    <div class="pro-feature"><span class="pf-ico">◆</span><span><b>お守りテーマ</b> — 限定カラーの星座テーマ</span></div>
+    <div class="m-ops">
+      <button class="pbtn" data-maction="close">今はいい</button>
+      <button class="pbtn primary" data-maction="pro-cta">✨ くわしく見る</button>
+    </div>`);
+}
+
+/* ---------- AI相談(ローカル完結ダミー / 将来 Gemini API 等に差し替え) ---------- */
+$('#aiOpenBtn').addEventListener('click', () => {
+  const b = $('#aiBody');
+  b.classList.toggle('show');
+  $('#aiOpenBtn').textContent = b.classList.contains('show')
+    ? '🤖 どう返せばいいかAIに相談する ▴' : '🤖 どう返せばいいかAIに相談する ▾';
+  if(b.classList.contains('show') && !state.aiLog.length){
+    pushAi('bot', 'こんにちは、お守りレスキュー係です 🤖 相手の想定外のひとことや、いま困っている状況を、そのまま書いてみてください。いっしょに返し方を考えます。');
+  }
+});
+function pushAi(role, text){
+  state.aiLog.push({id:'ai_' + Date.now().toString(36), role, text, at:Date.now()});
+  if(state.aiLog.length > 30) state.aiLog = state.aiLog.slice(-30);
+  save(); renderAiLog();
+}
+function renderAiLog(){
+  const el = $('#aiLog');
+  if(!el) return;
+  el.innerHTML = state.aiLog.map(m => `<div class="ai-msg ${m.role === 'me' ? 'me' : 'bot'}">${esc(m.text)}</div>`).join('');
+  el.scrollTop = el.scrollHeight;
+}
+function aiRescueReply(text){
+  const p = activePerson();
+  const top = topSafeTopic(p);
+  if(/怒|不機嫌|キレ|イライラ/.test(text)){
+    return `まず、その怒りはあなた個人に向いたものではないことが多いです。深呼吸をひとつ。\n受け止めるだけで十分:\n「そうだったんですね…それは大変でしたね」\nこちらから話題を動かさず、波がすぎるのを待ちましょう。つらければ脱出ルートを使ってOKです。`;
+  }
+  if(/沈黙|気まず|話が続|間が/.test(text)){
+    return `沈黙は失敗ではなく余白です。無理に埋めなくて大丈夫。\nもし一言おきたいなら、${p.name}さんの鉄板『${top.label}』が安全です:\n「${pick(OPENERS[top.id] || ['最近どうですか?'])}」`;
+  }
+  if(/説教|長い|止まらな|延々/.test(text)){
+    return `おつかれさまです…。長い話は「相槌モード」に切り替えましょう。\n「そうなんですね」「勉強になります」を3回転させて、区切りが来たら:\n「${ESCAPES[p.category] || ESCAPES.other}」\nで自然に切り上げてOKです。5分で出られたら大勝利です。`;
+  }
+  if(/泣|落ち込|しんど|つら/.test(text)){
+    return `アドバイスより、そばにいる姿勢が効く場面かもしれません。\n「話してくれてありがとう」「それはしんどいね」\nと受け止めるだけで、あなたはもう十分に力になれています。解決しようとしなくて大丈夫。`;
+  }
+  if(/誘|断り|行きたくない/.test(text)){
+    return `断ることは、関係を壊すことではありません。感謝+事情+また今度、の3点セットで:\n「誘ってくれてありがとう! その日は先約があって…また誘ってもらえたらうれしいです」\n理由は詳しく言わなくてOKです。`;
+  }
+  const generic = [
+    `想定外のひとことに固まってしまうの、とても自然な反応です。\nまずは時間かせぎのことば:\n「あー、なるほど…ちょっと考えますね」\nこれで数秒の余白がもらえます。その間に${p.name}さんの鉄板『${top.label}』へ舵を切りましょう。`,
+    `パニックのときの合言葉は「オウム返し+ひと呼吸」です。\n相手のことばの最後を「〇〇なんですね」と繰り返すだけで、会話は途切れません。\n落ち着いたら「${pick(OPENERS[top.id] || ['最近どうですか?'])}」で仕切り直しを。`,
+    `うまく返せなくても、あなたの価値は1ミリも減りません。\n困ったら正直さがいちばん強いです:\n「ごめんなさい、ちょっとびっくりしちゃって。もう一回聞いてもいいですか?」`
+  ];
+  return pick(generic);
+}
+function sendAi(){
+  const input = $('#aiInput');
+  const text = input.value.trim();
+  if(!text) return;
+  input.value = '';
+  pushAi('me', text);
+  pushAi('bot', '……');
+  setTimeout(() => {
+    state.aiLog = state.aiLog.filter(m => m.text !== '……');
+    pushAi('bot', aiRescueReply(text));
+  }, 650);
+}
+$('#aiSendBtn').addEventListener('click', sendAi);
+$('#aiInput').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); sendAi(); } });
+
+/* ---------- 栞(おみくじ) ---------- */
+$('#shioriBtn').addEventListener('click', drawShiori);
+function drawShiori(){
+  const p = activePerson();
+  /* 話題はランダム(安全なものを少し優遇) */
+  const pool = [];
+  TOPICS.forEach(t => {
+    if(isJirai(p, t.id)) return;
+    const weight = 1 + Math.min(countOf(p, t.id), 10);
+    for(let i = 0; i < weight; i++) pool.push(t);
+  });
+  const t = pick(pool.length ? pool : TOPICS);
+  $('#shInner').innerHTML = `
+    <div class="sh-cap">▼ 今日のお守りの栞 ▼</div>
+    <div class="sh-topic"><span class="sh-topic-emoji">${t.emoji}</span>${esc(t.label)}</div>
+    <div class="sh-sub">${esc(p.name)}さんと話すなら、まずこの星から</div>
+    <div class="sh-box"><div class="sh-label">🔮 今日のお守り言葉</div><div class="sh-body">${esc(pick(OMAMORI_WORDS))}</div></div>
+    <div class="sh-box"><div class="sh-label">🍀 ラッキーアイテム</div><div class="sh-body">${esc(pick(LUCKY_ITEMS))}</div></div>
+    <div class="sh-box"><div class="sh-label">🗣️ そのまま使えるひとこと</div><div class="sh-body">「${esc(pick(OPENERS[t.id] || ['最近どうですか?']))}」</div></div>
+    <div class="sh-ops">
+      <button class="pbtn" id="shAgain">🔖 もう一回引く</button>
+      <button class="pbtn primary" id="shClose">とじる</button>
+    </div>`;
+  $('#shioriModal').classList.add('show');
+  $('#shAgain').addEventListener('click', drawShiori);
+  $('#shClose').addEventListener('click', () => $('#shioriModal').classList.remove('show'));
+}
+
+/* ---------- 会話の心得 ---------- */
+$('#kokoroeBtn').addEventListener('click', () => {
+  openModal(`
+    <div class="m-title">📖 会話の心得</div>
+    <ul class="kokoroe-list">
+      <li><b>会話は5割でいい。</b>全部うまく返そうとしない。うなずきだけで会話は成立します。</li>
+      <li><b>沈黙は敵じゃない。</b>3秒の間は、相手には「ちゃんと考えてくれてる」に見えています。</li>
+      <li><b>質問はひとつずつ。</b>矢継ぎ早に聞かなくて大丈夫。ひとつ聞いたら、あとは相槌。</li>
+      <li><b>逃げるは勝ち。</b>しんどくなったら脱出ルート。関係は1日では壊れません。</li>
+    </ul>
+    <div class="m-label">🎨 相槌パレット(タップでコピー)</div>
+    <div class="aizuchi-row">${AIZUCHI.map(a => `<button class="pbtn" data-aizuchi="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+    <div class="m-ops"><button class="pbtn primary" data-maction="close">とじる</button></div>`);
+});
+
+/* ---------- バックアップ ---------- */
+$('#backupBtn').addEventListener('click', () => {
+  openModal(`
+    <div class="m-title">🍀 データのお守り(バックアップ)</div>
+    <p class="m-text">データはこの端末のブラウザ内だけに保存されます(外部送信なし)。ときどき書き出しておくと安心です。</p>
+    <div class="m-ops">
+      <button class="pbtn" data-maction="export">⬇️ 書き出す</button>
+      <button class="pbtn" data-maction="import">⬆️ 読み込む</button>
+    </div>
+    <div class="m-ops"><button class="pbtn" data-maction="close">とじる</button></div>
+    <input type="file" id="impFile" accept=".json,application/json" style="display:none">`);
+});
+
+/* ---------- 汎用モーダル ---------- */
+function openModal(html){
+  $('#modalCard').innerHTML = html;
+  $('#modal').classList.add('show');
+}
+function closeModal(){ $('#modal').classList.remove('show'); }
+$('#modal').addEventListener('click', e => {
+  if(e.target === e.currentTarget){ closeModal(); return; }
+  const az = e.target.closest('[data-aizuchi]');
+  if(az){
+    const t = az.dataset.aizuchi;
+    (navigator.clipboard?.writeText(t) || Promise.reject())
+      .then(() => toast('コピーしました: ' + t))
+      .catch(() => toast(t));
+    return;
+  }
+  const el = e.target.closest('[data-maction]');
+  if(!el) return;
+  const act = el.dataset.maction;
+  if(act === 'close') closeModal();
+  else if(act === 'pro-cta'){ closeModal(); toast('🔑 プロプランは準備中です(Phase 2でご案内)'); }
+  else if(act === 'np-save'){
+    const name = $('#npName').value.trim();
+    if(!name){ toast('呼び名を入れてください'); $('#npName').focus(); return; }
+    const icon = $('#npIcons .pbtn.on')?.dataset.ic || PERSON_ICONS[0];
+    const cat = $('#npCats .pbtn.on')?.dataset.cat || 'other';
+    closeModal();
+    createPerson(name, icon, cat);
+    toast(`${name} の星座マップができました ✨`);
+  }
+  else if(act === 'export'){
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const d = new Date();
+    a.download = `taijin-map-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('バックアップを書き出しました');
+  }
+  else if(act === 'import') $('#impFile').click();
+});
+document.addEventListener('change', e => {
+  if(e.target.id !== 'impFile') return;
+  const file = e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const d = JSON.parse(reader.result);
+      if(!d || d.schema !== 'taijin_omamori_map' || !Array.isArray(d.persons)) throw new Error('bad');
+      state = d; save(); closeModal(); render();
+      toast('読み込みました 🍀');
+    }catch(err){ toast('読み込めませんでした(ファイルを確認してね)'); }
+  };
+  reader.readAsText(file);
+});
+
+/* ---------- toast ---------- */
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2300);
+}
+
+render();
+</script>
+</body>
+</html>
